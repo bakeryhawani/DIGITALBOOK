@@ -1,0 +1,1009 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NoteTaker Pro</title>
+  
+  <!-- Dependencies -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link href="https://cdn.quilljs.com/1.3.6/quill.snow.css" rel="stylesheet">
+  <script src="https://cdn.quilljs.com/1.3.6/quill.min.js"></script>
+  
+  <style id="app-style">
+    body {
+      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+      height: 100vh;
+      overflow: hidden;
+    }
+    
+    .quill-wrapper {
+      height: calc(100vh - 120px);
+    }
+    
+    #editor-container {
+      height: 100%;
+      overflow-y: auto;
+      border: none;
+    }
+    
+    #sidebar {
+      height: 100vh;
+      transition: all 0.3s ease;
+    }
+    
+    .note-item {
+      transition: all 0.2s ease;
+      border-left: 3px solid transparent;
+    }
+    
+    .note-item.active {
+      border-left-color: #3b82f6;
+      background-color: rgba(59, 130, 246, 0.1);
+    }
+    
+    .note-item:hover:not(.active) {
+      background-color: rgba(0, 0, 0, 0.05);
+    }
+    
+    .tag-badge {
+      font-size: 0.7rem;
+      padding: 0.15rem 0.5rem;
+      border-radius: 999px;
+      background-color: #e5e7eb;
+      color: #4b5563;
+      margin-right: 0.25rem;
+      margin-bottom: 0.25rem;
+      display: inline-block;
+    }
+    
+    .ql-toolbar {
+      border-top: none !important;
+      border-left: none !important;
+      border-right: none !important;
+      border-bottom: 1px solid #e5e7eb !important;
+      background-color: #f9fafb;
+    }
+    
+    .ql-container {
+      border: none !important;
+      font-size: 1rem;
+      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+    }
+    
+    /* For mobile sidebar animation */
+    @media (max-width: 768px) {
+      #sidebar {
+        transform: translateX(-100%);
+        position: fixed;
+        z-index: 50;
+      }
+      
+      #sidebar.open {
+        transform: translateX(0);
+      }
+      
+      .overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background-color: rgba(0, 0, 0, 0.5);
+        z-index: 40;
+        display: none;
+      }
+      
+      .overlay.active {
+        display: block;
+      }
+    }
+
+    /* Custom scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+    }
+    
+    ::-webkit-scrollbar-track {
+      background: #f1f1f1;
+    }
+    
+    ::-webkit-scrollbar-thumb {
+      background: #c1c1c1;
+      border-radius: 3px;
+    }
+    
+    ::-webkit-scrollbar-thumb:hover {
+      background: #a1a1a1;
+    }
+    
+    /* Loading spinner */
+    .spinner {
+      width: 18px;
+      height: 18px;
+      border: 2px solid #f3f3f3;
+      border-top: 2px solid #3498db;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+      display: inline-block;
+      vertical-align: middle;
+    }
+    
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    
+    /* Tags Manager */
+    .tag-manager {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      width: 300px;
+      max-height: 0;
+      overflow: hidden;
+      background-color: white;
+      transition: max-height 0.3s ease;
+      border-top: 1px solid #e5e7eb;
+      z-index: 60;
+      box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.05);
+    }
+    
+    .tag-manager.open {
+      max-height: 300px;
+    }
+  </style>
+</head>
+<body class="bg-gray-50 text-gray-900">
+  <div class="overlay" id="overlay"></div>
+  
+  <!-- Mobile Header -->
+  <header class="md:hidden bg-white border-b border-gray-200 py-3 px-4 flex items-center justify-between sticky top-0 z-10">
+    <div>
+      <button id="menu-toggle" class="text-gray-700 hover:text-blue-600 focus:outline-none">
+        <i class="fas fa-bars text-xl"></i>
+      </button>
+    </div>
+    <div class="font-bold text-lg text-blue-600">NoteTaker Pro</div>
+    <div>
+      <button id="new-note-mobile" class="text-gray-700 hover:text-blue-600 focus:outline-none">
+        <i class="fas fa-plus text-xl"></i>
+      </button>
+    </div>
+  </header>
+  
+  <div class="flex h-full">
+    <!-- Sidebar -->
+    <aside id="sidebar" class="bg-white w-72 border-r border-gray-200 flex flex-col">
+      <div class="p-4 border-b border-gray-200 flex items-center justify-between sticky top-0 bg-white z-10">
+        <h1 class="font-bold text-xl text-blue-600 hidden md:block">NoteTaker Pro</h1>
+        <button id="close-sidebar" class="md:hidden text-gray-700">
+          <i class="fas fa-times"></i>
+        </button>
+        <button id="new-note" class="bg-blue-600 text-white px-3 py-1 rounded-md hover:bg-blue-700 focus:outline-none flex items-center">
+          <i class="fas fa-plus mr-2"></i>
+          <span>New Note</span>
+        </button>
+      </div>
+      
+      <div class="p-4 border-b border-gray-200">
+        <div class="relative">
+          <input type="text" id="search-input" placeholder="Search notes..." class="w-full border border-gray-300 rounded-md py-2 pl-9 pr-3 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+          <i class="fas fa-search absolute left-3 top-3 text-gray-400"></i>
+        </div>
+        
+        <div class="mt-3">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-sm text-gray-500">Filter by tags</span>
+            <button id="manage-tags-btn" class="text-xs text-blue-600 hover:underline focus:outline-none">
+              Manage Tags
+            </button>
+          </div>
+          <div id="tag-filters" class="flex flex-wrap">
+            <!-- Tag filters will be added here dynamically -->
+          </div>
+        </div>
+      </div>
+      
+      <div id="notes-list" class="flex-grow overflow-y-auto">
+        <!-- Notes will be added here dynamically -->
+        <div class="p-4 text-gray-500 text-center">No notes found. Create a new note to get started!</div>
+      </div>
+    </aside>
+    
+    <!-- Main content -->
+    <main class="flex-grow flex flex-col overflow-hidden">
+      <!-- Note toolbar -->
+      <div id="note-toolbar" class="bg-white border-b border-gray-200 p-4 flex flex-col md:flex-row md:items-center">
+        <div class="flex-grow mb-3 md:mb-0 md:mr-3">
+          <input type="text" id="note-title" placeholder="Untitled Note" class="w-full text-lg font-medium border-b border-gray-200 pb-1 focus:outline-none focus:border-blue-500">
+        </div>
+        
+        <div class="flex items-center space-x-2">
+          <div class="relative" id="tag-selector-container">
+            <button id="tag-selector-btn" class="border border-gray-300 rounded-md px-3 py-1.5 flex items-center text-sm hover:border-gray-400 focus:outline-none">
+              <i class="fas fa-tag mr-2 text-gray-500"></i>
+              <span>Tags</span>
+              <i class="fas fa-chevron-down ml-2 text-gray-500"></i>
+            </button>
+            <div id="tag-dropdown" class="absolute right-0 mt-1 w-64 bg-white border border-gray-200 rounded-md shadow-lg p-2 z-50 hidden">
+              <div class="mb-2">
+                <div class="mb-1.5 text-xs text-gray-500 font-medium">Selected Tags</div>
+                <div id="selected-tags" class="flex flex-wrap">
+                  <!-- Selected tags will appear here -->
+                </div>
+              </div>
+              <div>
+                <div class="mb-1.5 text-xs text-gray-500 font-medium">Available Tags</div>
+                <div id="available-tags" class="max-h-32 overflow-y-auto">
+                  <!-- Available tags will appear here -->
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <button id="save-btn" class="bg-blue-600 text-white px-3 py-1.5 rounded-md hover:bg-blue-700 focus:outline-none flex items-center">
+            <i class="fas fa-save mr-2"></i>
+            <span>Save</span>
+          </button>
+          
+          <button id="delete-btn" class="border border-red-500 text-red-500 px-3 py-1.5 rounded-md hover:bg-red-50 focus:outline-none flex items-center">
+            <i class="fas fa-trash mr-2"></i>
+            <span>Delete</span>
+          </button>
+          
+          <div class="relative" id="export-dropdown-container">
+            <button id="export-btn" class="border border-gray-300 rounded-md px-3 py-1.5 flex items-center text-sm hover:border-gray-400 focus:outline-none">
+              <i class="fas fa-download mr-2 text-gray-500"></i>
+              <span>Export</span>
+              <i class="fas fa-chevron-down ml-2 text-gray-500"></i>
+            </button>
+            <div id="export-dropdown" class="absolute right-0 mt-1 w-48 bg-white border border-gray-200 rounded-md shadow-lg p-2 z-50 hidden">
+              <button class="w-full text-left px-3 py-2 hover:bg-gray-100 rounded flex items-center" id="export-markdown">
+                <i class="fas fa-file-alt mr-2 text-gray-600"></i>
+                <span>Export as Markdown</span>
+              </button>
+              <button class="w-full text-left px-3 py-2 hover:bg-gray-100 rounded flex items-center" id="export-json">
+                <i class="fas fa-file-code mr-2 text-gray-600"></i>
+                <span>Export as JSON</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <div id="save-status" class="px-4 py-1 text-sm text-gray-500 bg-gray-50 border-b border-gray-200 hidden">
+        All changes saved
+      </div>
+      
+      <!-- Rich text editor -->
+      <div class="quill-wrapper">
+        <div id="editor-container"></div>
+      </div>
+      
+      <!-- Reset button -->
+      <div class="bg-white border-t border-gray-200 p-4">
+        <button id="start-over-btn" class="border border-gray-300 rounded-md px-4 py-2 text-sm text-gray-600 hover:bg-gray-50 focus:outline-none">
+          <i class="fas fa-undo mr-2"></i>
+          <span>Start Over</span>
+        </button>
+      </div>
+    </main>
+  </div>
+  
+  <!-- Tag manager panel -->
+  <div id="tag-manager" class="tag-manager">
+    <div class="p-4">
+      <div class="flex justify-between items-center mb-3">
+        <h3 class="font-medium">Manage Tags</h3>
+        <button id="close-tag-manager" class="text-gray-500 hover:text-gray-700">
+          <i class="fas fa-times"></i>
+        </button>
+      </div>
+      
+      <div class="mb-3">
+        <div class="flex">
+          <input type="text" id="new-tag-input" placeholder="Enter new tag..." class="flex-grow border border-gray-300 rounded-l-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+          <button id="add-tag-btn" class="bg-blue-600 text-white px-3 py-2 rounded-r-md hover:bg-blue-700 focus:outline-none">
+            Add
+          </button>
+        </div>
+      </div>
+      
+      <div id="tag-list" class="max-h-32 overflow-y-auto">
+        <!-- Tags will be added here dynamically -->
+      </div>
+    </div>
+  </div>
+  
+  <!-- Confirmation modal -->
+  <div id="confirmation-modal" class="fixed inset-0 flex items-center justify-center z-50 hidden">
+    <div class="absolute inset-0 bg-black bg-opacity-50"></div>
+    <div class="bg-white rounded-lg shadow-lg w-80 p-4 relative z-10">
+      <h3 id="modal-title" class="font-medium mb-2">Confirm Delete</h3>
+      <p id="modal-message" class="text-gray-600 mb-4">Are you sure you want to delete this note? This action cannot be undone.</p>
+      <div class="flex justify-end space-x-2">
+        <button id="modal-cancel-btn" class="px-3 py-1 border border-gray-300 rounded hover:bg-gray-50">
+          Cancel
+        </button>
+        <button id="modal-confirm-btn" class="px-3 py-1 bg-red-500 text-white rounded hover:bg-red-600">
+          Delete
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script id="app-script">
+    document.addEventListener('DOMContentLoaded', function() {
+      // Initialize state
+      let currentNoteId = null;
+      let notes = JSON.parse(localStorage.getItem('notes') || '[]');
+      let tags = JSON.parse(localStorage.getItem('tags') || '[]');
+      let selectedTags = [];
+      let filterTags = [];
+      let searchTerm = '';
+      let isEditorDirty = false;
+      
+      // Initialize Quill editor
+      const quill = new Quill('#editor-container', {
+        theme: 'snow',
+        placeholder: 'Start writing your note...',
+        modules: {
+          toolbar: [
+            [{ 'header': [1, 2, 3, false] }],
+            ['bold', 'italic', 'underline', 'strike'],
+            ['blockquote', 'code-block'],
+            [{ 'list': 'ordered' }, { 'list': 'bullet' }],
+            [{ 'script': 'sub' }, { 'script': 'super' }],
+            [{ 'indent': '-1' }, { 'indent': '+1' }],
+            ['link', 'image'],
+            ['clean']
+          ]
+        }
+      });
+      
+      // Mark editor as dirty when content changes
+      quill.on('text-change', () => {
+        isEditorDirty = true;
+        showSaveStatus('Unsaved changes', false);
+      });
+      
+      // DOM elements
+      const sidebar = document.getElementById('sidebar');
+      const overlay = document.getElementById('overlay');
+      const notesList = document.getElementById('notes-list');
+      const menuToggle = document.getElementById('menu-toggle');
+      const closeSidebar = document.getElementById('close-sidebar');
+      const newNoteBtn = document.getElementById('new-note');
+      const newNoteMobileBtn = document.getElementById('new-note-mobile');
+      const saveBtn = document.getElementById('save-btn');
+      const deleteBtn = document.getElementById('delete-btn');
+      const startOverBtn = document.getElementById('start-over-btn');
+      const searchInput = document.getElementById('search-input');
+      const noteTitle = document.getElementById('note-title');
+      const tagFilters = document.getElementById('tag-filters');
+      const confirmationModal = document.getElementById('confirmation-modal');
+      const modalCancelBtn = document.getElementById('modal-cancel-btn');
+      const modalConfirmBtn = document.getElementById('modal-confirm-btn');
+      const tagManagerBtn = document.getElementById('manage-tags-btn');
+      const tagManager = document.getElementById('tag-manager');
+      const closeTagManager = document.getElementById('close-tag-manager');
+      const newTagInput = document.getElementById('new-tag-input');
+      const addTagBtn = document.getElementById('add-tag-btn');
+      const tagList = document.getElementById('tag-list');
+      const tagSelectorBtn = document.getElementById('tag-selector-btn');
+      const tagDropdown = document.getElementById('tag-dropdown');
+      const selectedTagsContainer = document.getElementById('selected-tags');
+      const availableTagsContainer = document.getElementById('available-tags');
+      const exportBtn = document.getElementById('export-btn');
+      const exportDropdown = document.getElementById('export-dropdown');
+      const exportMarkdownBtn = document.getElementById('export-markdown');
+      const exportJsonBtn = document.getElementById('export-json');
+      
+      // Event listeners for sidebar
+      menuToggle.addEventListener('click', toggleSidebar);
+      closeSidebar.addEventListener('click', closeSidebarMenu);
+      overlay.addEventListener('click', closeSidebarMenu);
+      
+      // Event listeners for notes
+      newNoteBtn.addEventListener('click', createNewNote);
+      newNoteMobileBtn.addEventListener('click', createNewNote);
+      saveBtn.addEventListener('click', saveCurrentNote);
+      deleteBtn.addEventListener('click', confirmDeleteNote);
+      startOverBtn.addEventListener('click', clearEditor);
+      
+      // Event listeners for modals
+      modalCancelBtn.addEventListener('click', closeModal);
+      modalConfirmBtn.addEventListener('click', () => {
+        deleteCurrentNote();
+        closeModal();
+      });
+      
+      // Event listeners for search and filtering
+      searchInput.addEventListener('input', filterNotes);
+      
+      // Tag manager
+      tagManagerBtn.addEventListener('click', toggleTagManager);
+      closeTagManager.addEventListener('click', closeTagManagerPanel);
+      addTagBtn.addEventListener('click', addNewTag);
+      
+      // Tag selector dropdown
+      tagSelectorBtn.addEventListener('click', toggleTagDropdown);
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('#tag-selector-container') && tagDropdown.classList.contains('block')) {
+          tagDropdown.classList.add('hidden');
+          tagDropdown.classList.remove('block');
+        }
+        
+        if (!e.target.closest('#export-dropdown-container') && exportDropdown.classList.contains('block')) {
+          exportDropdown.classList.add('hidden');
+          exportDropdown.classList.remove('block');
+        }
+      });
+      
+      // Export dropdown
+      exportBtn.addEventListener('click', toggleExportDropdown);
+      exportMarkdownBtn.addEventListener('click', exportAsMarkdown);
+      exportJsonBtn.addEventListener('click', exportAsJson);
+      
+      // Note title change
+      noteTitle.addEventListener('input', () => {
+        isEditorDirty = true;
+        showSaveStatus('Unsaved changes', false);
+      });
+      
+      // Initialize the app
+      renderNotesList();
+      renderTagFilters();
+      renderTagsList();
+      updateTagSelectors();
+      
+      // If there are notes, open the first one
+      if (notes.length > 0) {
+        openNote(notes[0].id);
+      } else {
+        disableNoteControls();
+      }
+      
+      // Functions
+      function toggleSidebar() {
+        sidebar.classList.toggle('open');
+        overlay.classList.toggle('active');
+      }
+      
+      function closeSidebarMenu() {
+        sidebar.classList.remove('open');
+        overlay.classList.remove('active');
+      }
+      
+      function toggleTagManager() {
+        tagManager.classList.toggle('open');
+      }
+      
+      function closeTagManagerPanel() {
+        tagManager.classList.remove('open');
+      }
+      
+      function toggleTagDropdown() {
+        if (tagDropdown.classList.contains('hidden')) {
+          tagDropdown.classList.remove('hidden');
+          tagDropdown.classList.add('block');
+        } else {
+          tagDropdown.classList.add('hidden');
+          tagDropdown.classList.remove('block');
+        }
+      }
+      
+      function toggleExportDropdown() {
+        if (exportDropdown.classList.contains('hidden')) {
+          exportDropdown.classList.remove('hidden');
+          exportDropdown.classList.add('block');
+        } else {
+          exportDropdown.classList.add('hidden');
+          exportDropdown.classList.remove('block');
+        }
+      }
+      
+      function createNewNote() {
+        // Check if we need to save the current note
+        if (isEditorDirty && currentNoteId) {
+          saveCurrentNote();
+        }
+        
+        const newNote = {
+          id: Date.now().toString(),
+          title: 'Untitled Note',
+          content: '',
+          tags: [],
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString()
+        };
+        
+        notes.unshift(newNote);
+        saveNotes();
+        
+        closeSidebarMenu();
+        renderNotesList();
+        openNote(newNote.id);
+      }
+      
+      function saveCurrentNote() {
+        if (!currentNoteId) return;
+        
+        const noteIndex = notes.findIndex(note => note.id === currentNoteId);
+        if (noteIndex === -1) return;
+        
+        const title = noteTitle.value.trim() || 'Untitled Note';
+        const content = quill.root.innerHTML;
+        
+        notes[noteIndex] = {
+          ...notes[noteIndex],
+          title: title,
+          content: content,
+          tags: selectedTags,
+          updatedAt: new Date().toISOString()
+        };
+        
+        saveNotes();
+        renderNotesList();
+        
+        isEditorDirty = false;
+        showSaveStatus('Note saved!', true);
+      }
+      
+      function confirmDeleteNote() {
+        if (!currentNoteId) return;
+        confirmationModal.classList.remove('hidden');
+      }
+      
+      function closeModal() {
+        confirmationModal.classList.add('hidden');
+      }
+      
+      function deleteCurrentNote() {
+        if (!currentNoteId) return;
+        
+        const noteIndex = notes.findIndex(note => note.id === currentNoteId);
+        if (noteIndex === -1) return;
+        
+        notes.splice(noteIndex, 1);
+        saveNotes();
+        
+        renderNotesList();
+        
+        if (notes.length > 0) {
+          openNote(notes[0].id);
+        } else {
+          clearEditor();
+          disableNoteControls();
+          currentNoteId = null;
+        }
+      }
+      
+      function clearEditor() {
+        quill.setText('');
+        isEditorDirty = true;
+      }
+      
+      function openNote(noteId) {
+        // Check if we need to save the current note before switching
+        if (isEditorDirty && currentNoteId) {
+          saveCurrentNote();
+        }
+        
+        const note = notes.find(note => note.id === noteId);
+        if (!note) return;
+        
+        currentNoteId = noteId;
+        
+        // Update active state in sidebar
+        const allNoteItems = document.querySelectorAll('.note-item');
+        allNoteItems.forEach(item => {
+          item.classList.remove('active');
+        });
+        
+        const activeNoteItem = document.querySelector(`.note-item[data-id="${noteId}"]`);
+        if (activeNoteItem) {
+          activeNoteItem.classList.add('active');
+        }
+        
+        // Update editor and title
+        noteTitle.value = note.title;
+        quill.root.innerHTML = note.content;
+        
+        // Update selected tags
+        selectedTags = [...note.tags];
+        updateSelectedTagsDisplay();
+        
+        // Enable note controls
+        enableNoteControls();
+        
+        // Reset dirty state
+        isEditorDirty = false;
+        
+        // Close sidebar on mobile
+        closeSidebarMenu();
+      }
+      
+      function renderNotesList() {
+        const filteredNotes = filterNotesList();
+        
+        if (filteredNotes.length === 0) {
+          notesList.innerHTML = '<div class="p-4 text-gray-500 text-center">No notes found. Create a new note to get started!</div>';
+          return;
+        }
+        
+        notesList.innerHTML = '';
+        
+        filteredNotes.forEach(note => {
+          const noteItem = document.createElement('div');
+          noteItem.className = `note-item p-3 cursor-pointer ${note.id === currentNoteId ? 'active' : ''}`;
+          noteItem.dataset.id = note.id;
+          
+          const updatedDate = new Date(note.updatedAt);
+          const dateString = updatedDate.toLocaleDateString(undefined, {
+            month: 'short',
+            day: 'numeric',
+            year: updatedDate.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined
+          });
+          
+          let tagsHtml = '';
+          if (note.tags.length > 0) {
+            tagsHtml = '<div class="mt-1 flex flex-wrap">';
+            note.tags.forEach(tagId => {
+              const tag = tags.find(t => t.id === tagId);
+              if (tag) {
+                tagsHtml += `<span class="tag-badge">${tag.name}</span>`;
+              }
+            });
+            tagsHtml += '</div>';
+          }
+          
+          noteItem.innerHTML = `
+            <div class="flex justify-between">
+              <h3 class="font-medium truncate">${note.title}</h3>
+              <span class="text-xs text-gray-500 whitespace-nowrap ml-2">${dateString}</span>
+            </div>
+            <div class="text-sm text-gray-500 mt-1 line-clamp-2">${stripHtml(note.content).substring(0, 100)}</div>
+            ${tagsHtml}
+          `;
+          
+          noteItem.addEventListener('click', () => {
+            openNote(note.id);
+          });
+          
+          notesList.appendChild(noteItem);
+        });
+      }
+      
+      function filterNotesList() {
+        let result = [...notes];
+        
+        // Filter by search term
+        if (searchTerm) {
+          const lowerSearchTerm = searchTerm.toLowerCase();
+          result = result.filter(note => 
+            note.title.toLowerCase().includes(lowerSearchTerm) || 
+            stripHtml(note.content).toLowerCase().includes(lowerSearchTerm)
+          );
+        }
+        
+        // Filter by tags
+        if (filterTags.length > 0) {
+          result = result.filter(note => 
+            filterTags.every(tagId => note.tags.includes(tagId))
+          );
+        }
+        
+        return result;
+      }
+      
+      function stripHtml(html) {
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        return doc.body.textContent || '';
+      }
+      
+      function filterNotes() {
+        searchTerm = searchInput.value.trim();
+        renderNotesList();
+      }
+      
+      function toggleTagFilter(tagId) {
+        const index = filterTags.indexOf(tagId);
+        
+        if (index === -1) {
+          filterTags.push(tagId);
+        } else {
+          filterTags.splice(index, 1);
+        }
+        
+        renderTagFilters();
+        renderNotesList();
+      }
+      
+      function renderTagFilters() {
+        tagFilters.innerHTML = '';
+        
+        if (tags.length === 0) {
+          tagFilters.innerHTML = '<span class="text-xs text-gray-400">No tags available</span>';
+          return;
+        }
+        
+        tags.forEach(tag => {
+          const isActive = filterTags.includes(tag.id);
+          
+          const tagBadge = document.createElement('div');
+          tagBadge.className = `cursor-pointer text-xs py-1 px-2 rounded-full mr-1 mb-1 flex items-center ${
+            isActive ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+          }`;
+          tagBadge.innerHTML = `
+            <span>${tag.name}</span>
+            ${isActive ? '<i class="fas fa-check ml-1 text-xs"></i>' : ''}
+          `;
+          
+          tagBadge.addEventListener('click', () => {
+            toggleTagFilter(tag.id);
+          });
+          
+          tagFilters.appendChild(tagBadge);
+        });
+      }
+      
+      function addNewTag() {
+        const name = newTagInput.value.trim();
+        if (!name) return;
+        
+        // Check for duplicates
+        if (tags.some(tag => tag.name.toLowerCase() === name.toLowerCase())) {
+          alert('A tag with this name already exists');
+          return;
+        }
+        
+        const newTag = {
+          id: Date.now().toString(),
+          name: name
+        };
+        
+        tags.push(newTag);
+        saveTags();
+        
+        newTagInput.value = '';
+        renderTagsList();
+        renderTagFilters();
+        updateTagSelectors();
+      }
+      
+      function deleteTag(tagId) {
+        // Remove tag from all notes
+        notes.forEach(note => {
+          const tagIndex = note.tags.indexOf(tagId);
+          if (tagIndex !== -1) {
+            note.tags.splice(tagIndex, 1);
+          }
+        });
+        
+        // Remove from filter tags if present
+        const filterIndex = filterTags.indexOf(tagId);
+        if (filterIndex !== -1) {
+          filterTags.splice(filterIndex, 1);
+        }
+        
+        // Remove from selected tags if present
+        const selectedIndex = selectedTags.indexOf(tagId);
+        if (selectedIndex !== -1) {
+          selectedTags.splice(selectedIndex, 1);
+        }
+        
+        // Remove tag from tags list
+        const tagIndex = tags.findIndex(tag => tag.id === tagId);
+        if (tagIndex !== -1) {
+          tags.splice(tagIndex, 1);
+        }
+        
+        saveNotes();
+        saveTags();
+        
+        renderTagsList();
+        renderTagFilters();
+        renderNotesList();
+        updateTagSelectors();
+        updateSelectedTagsDisplay();
+      }
+      
+      function renderTagsList() {
+        tagList.innerHTML = '';
+        
+        if (tags.length === 0) {
+          tagList.innerHTML = '<div class="text-sm text-gray-500 text-center py-2">No tags created yet</div>';
+          return;
+        }
+        
+        tags.forEach(tag => {
+          const tagItem = document.createElement('div');
+          tagItem.className = 'flex items-center justify-between py-1 px-2 hover:bg-gray-100 rounded';
+          
+          tagItem.innerHTML = `
+            <span class="text-sm">${tag.name}</span>
+            <button class="text-gray-400 hover:text-red-500" data-tag-id="${tag.id}">
+              <i class="fas fa-trash-alt"></i>
+            </button>
+          `;
+          
+          const deleteButton = tagItem.querySelector('button');
+          deleteButton.addEventListener('click', () => {
+            deleteTag(tag.id);
+          });
+          
+          tagList.appendChild(tagItem);
+        });
+      }
+      
+      function updateTagSelectors() {
+        availableTagsContainer.innerHTML = '';
+        
+        if (tags.length === 0) {
+          availableTagsContainer.innerHTML = '<div class="text-sm text-gray-500 py-1">No tags available</div>';
+          return;
+        }
+        
+        tags.forEach(tag => {
+          const isSelected = selectedTags.includes(tag.id);
+          
+          const tagItem = document.createElement('div');
+          tagItem.className = 'flex items-center py-1 px-2 hover:bg-gray-100 rounded cursor-pointer';
+          
+          tagItem.innerHTML = `
+            <input type="checkbox" id="tag-${tag.id}" ${isSelected ? 'checked' : ''} class="mr-2">
+            <label for="tag-${tag.id}" class="text-sm cursor-pointer flex-grow">${tag.name}</label>
+          `;
+          
+          tagItem.addEventListener('click', (e) => {
+            const checkbox = tagItem.querySelector('input');
+            checkbox.checked = !checkbox.checked;
+            
+            toggleNoteTag(tag.id);
+            e.preventDefault(); // Prevent double-toggle from the checkbox itself
+          });
+          
+          availableTagsContainer.appendChild(tagItem);
+        });
+      }
+      
+      function toggleNoteTag(tagId) {
+        const index = selectedTags.indexOf(tagId);
+        
+        if (index === -1) {
+          selectedTags.push(tagId);
+        } else {
+          selectedTags.splice(index, 1);
+        }
+        
+        updateSelectedTagsDisplay();
+        isEditorDirty = true;
+        showSaveStatus('Unsaved changes', false);
+      }
+      
+      function updateSelectedTagsDisplay() {
+        selectedTagsContainer.innerHTML = '';
+        
+        if (selectedTags.length === 0) {
+          selectedTagsContainer.innerHTML = '<div class="text-sm text-gray-500 py-1">No tags selected</div>';
+          return;
+        }
+        
+        selectedTags.forEach(tagId => {
+          const tag = tags.find(t => t.id === tagId);
+          if (!tag) return;
+          
+          const tagBadge = document.createElement('span');
+          tagBadge.className = 'tag-badge flex items-center';
+          tagBadge.innerHTML = `
+            ${tag.name}
+            <i class="fas fa-times ml-1 cursor-pointer hover:text-red-500" data-tag-id="${tagId}"></i>
+          `;
+          
+          const removeIcon = tagBadge.querySelector('i');
+          removeIcon.addEventListener('click', (e) => {
+            e.stopPropagation();
+            toggleNoteTag(tagId);
+            updateTagSelectors(); // Update checkboxes in the available tags list
+          });
+          
+          selectedTagsContainer.appendChild(tagBadge);
+        });
+      }
+      
+      function exportAsMarkdown() {
+        // Simple implementation - could be enhance
+        const exportData = notes.map(note => {
+          const noteTags = note.tags
+            .map(tagId => {
+              const tag = tags.find(t => t.id === tagId);
+              return tag ? `#${tag.name}` : '';
+            })
+            .filter(Boolean)
+            .join(' ');
+          
+          const content = stripHtml(note.content).replace(/\n/g, '  \n');
+          
+          return `# ${note.title}\n\n${noteTags}\n\n${content}\n\n---\n`;
+        }).join('\n');
+        
+        downloadFile('notes.md', exportData, 'text/markdown');
+        exportDropdown.classList.add('hidden');
+        exportDropdown.classList.remove('block');
+      }
+      
+      function exportAsJson() {
+        const exportData = JSON.stringify({ notes, tags }, null, 2);
+        downloadFile('notes.json', exportData, 'application/json');
+        exportDropdown.classList.add('hidden');
+        exportDropdown.classList.remove('block');
+      }
+      
+      function downloadFile(filename, content, contentType) {
+        const blob = new Blob([content], { type: contentType });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => {
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+        }, 0);
+      }
+      
+      function enableNoteControls() {
+        noteTitle.disabled = false;
+        deleteBtn.disabled = false;
+        startOverBtn.disabled = false;
+        exportBtn.disabled = false;
+        tagSelectorBtn.disabled = false;
+      }
+      
+      function disableNoteControls() {
+        noteTitle.disabled = true;
+        noteTitle.value = '';
+        deleteBtn.disabled = true;
+        startOverBtn.disabled = true;
+        exportBtn.disabled = true;
+        tagSelectorBtn.disabled = true;
+        quill.setText('');
+        selectedTags = [];
+        updateSelectedTagsDisplay();
+      }
+      
+      function showSaveStatus(message, isSuccess) {
+        const saveStatus = document.getElementById('save-status');
+        
+        if (isSuccess) {
+          saveStatus.className = 'px-4 py-1 text-sm text-green-600 bg-green-50 border-b border-gray-200';
+          saveStatus.innerHTML = `<i class="fas fa-check mr-1"></i> ${message}`;
+        } else {
+          saveStatus.className = 'px-4 py-1 text-sm text-amber-600 bg-amber-50 border-b border-gray-200';
+          saveStatus.innerHTML = `<i class="fas fa-exclamation-circle mr-1"></i> ${message}`;
+        }
+        
+        saveStatus.classList.remove('hidden');
+        
+        if (isSuccess) {
+          setTimeout(() => {
+            saveStatus.classList.add('hidden');
+          }, 2000);
+        }
+      }
+      
+      function saveNotes() {
+        localStorage.setItem('notes', JSON.stringify(notes));
+      }
+      
+      function saveTags() {
+        localStorage.setItem('tags', JSON.stringify(tags));
+      }
+    });
+  </script>
+</body>
+</html>
